@@ -2,10 +2,13 @@
 
 import os
 import tomllib
+from collections.abc import Mapping
 from getpass import getpass
 from pathlib import Path
 
 import bcrypt
+import streamlit as st
+from streamlit.errors import StreamlitSecretNotFoundError
 
 
 def hash_password(password: str) -> str:
@@ -28,6 +31,17 @@ def get_hr_credentials():
     username = os.getenv("HR_USERNAME", "").strip()
     password_hash = os.getenv("HR_PASSWORD_HASH", "").strip()
     plaintext_demo_password = os.getenv("HR_DEMO_PASSWORD", "").strip()
+
+    if not username or not password_hash:
+        try:
+            hr_secrets = st.secrets.get("hr", {})
+        except StreamlitSecretNotFoundError:
+            hr_secrets = {}
+        if isinstance(hr_secrets, Mapping):
+            username = username or str(hr_secrets.get("username", "")).strip()
+            password_hash = password_hash or str(
+                hr_secrets.get("password_hash", "")
+            ).strip()
 
     if not username or not password_hash:
         secrets_path = Path(__file__).resolve().parent / ".streamlit" / "secrets.toml"

@@ -90,8 +90,9 @@ def render_login():
             configured_username, password_hash = get_hr_credentials()
             if not password_hash:
                 st.error(
-                    "Demo authentication is not configured. Run "
-                    "`python auth.py` and set the displayed environment variables."
+                    "HR authentication is not configured. Set the displayed "
+                    "environment variables or add an `[hr]` section with "
+                    "`username` and `password_hash` to your Streamlit secrets."
                 )
             elif username.strip() != configured_username:
                 st.error("Incorrect username or password.")

@@ -23,6 +23,19 @@ Set the displayed `HR_USERNAME` and `HR_PASSWORD_HASH` PowerShell environment va
 
 Open `http://localhost:8501`.
 
+For a deployed Streamlit app, generate the password hash with `python auth.py`,
+then add the following to the app's Streamlit Secrets settings, replacing the
+values with the username and hash printed by the setup command:
+
+```toml
+[hr]
+username = "demo.hr"
+password_hash = "$2b$..."
+```
+
+The app reads credentials from environment variables or the `[hr]` section in
+Streamlit Secrets. Do not put plaintext passwords in deployment settings.
+
 For this workspace, the demo account is also available through the ignored local
 `.streamlit/secrets.toml` file:
 

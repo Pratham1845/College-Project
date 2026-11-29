@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import pandas as pd
 
@@ -16,6 +17,32 @@ class AuthenticationTests(unittest.TestCase):
         self.assertNotEqual(password, password_hash)
         self.assertTrue(auth.verify_password(password, password_hash))
         self.assertFalse(auth.verify_password("wrong-password", password_hash))
+
+    def test_credentials_read_from_streamlit_secrets(self):
+        with patch.dict("os.environ", {}, clear=True), patch.object(
+            auth.st,
+            "secrets",
+            {"hr": {"username": "deployed.hr", "password_hash": "bcrypt-hash"}},
+        ):
+            username, password_hash = auth.get_hr_credentials()
+
+        self.assertEqual(username, "deployed.hr")
+        self.assertEqual(password_hash, "bcrypt-hash")
+
+    def test_environment_credentials_override_streamlit_secrets(self):
+        with patch.dict(
+            "os.environ",
+            {"HR_USERNAME": "env.hr", "HR_PASSWORD_HASH": "env-hash"},
+            clear=True,
+        ), patch.object(
+            auth.st,
+            "secrets",
+            {"hr": {"username": "deployed.hr", "password_hash": "bcrypt-hash"}},
+        ):
+            username, password_hash = auth.get_hr_credentials()
+
+        self.assertEqual(username, "env.hr")
+        self.assertEqual(password_hash, "env-hash")
 
 
 class CsvStorageTests(unittest.TestCase):
