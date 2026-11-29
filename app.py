@@ -1,14 +1,14 @@
 from pathlib import Path
 
+import altair as alt
 import joblib
-import matplotlib.pyplot as plt
 import pandas as pd
 import streamlit as st
 
 
 st.set_page_config(
     page_title="Employee Burnout Detection",
-    page_icon="??",
+    page_icon=":material/monitor_heart:",
     layout="wide",
     initial_sidebar_state="collapsed",
 )
@@ -39,73 +39,123 @@ LEVEL_LABELS = {
     4: "High",
 }
 
+FEATURE_LABELS = {
+    "DistanceFromHome": "Distance from home",
+    "EnvironmentSatisfaction": "Work environment",
+    "JobInvolvement": "Job involvement",
+    "JobSatisfaction": "Job satisfaction",
+    "OverTime": "Overtime",
+    "WorkLifeBalance": "Work-life balance",
+    "BusinessTravel_Travel_Frequently": "Frequent business travel",
+    "BusinessTravel_Travel_Rarely": "Occasional business travel",
+    "JobRole_Management": "Management role",
+    "JobRole_Operations": "Operations role",
+    "JobRole_R&D / Science": "R&D / science role",
+    "JobRole_Sales": "Sales role",
+}
+
 
 st.markdown(
     """
     <style>
     :root {
-        --bg: #07111f;
-        --panel: rgba(11, 18, 32, 0.86);
-        --panel-strong: rgba(14, 24, 44, 0.96);
-        --border: rgba(148, 163, 184, 0.18);
-        --text: #e5eefb;
-        --muted: #94a3b8;
-        --accent: #38bdf8;
-        --accent-2: #6366f1;
-        --accent-3: #14b8a6;
+        color-scheme: light;
+        --bg: #f3f7f4;
+        --panel: #ffffff;
+        --panel-strong: #ffffff;
+        --border: #dce8e1;
+        --text: #17352f;
+        --muted: #657b73;
+        --accent: #167c69;
+        --accent-2: #23a58b;
+        --accent-3: #e9b86a;
     }
 
     .stApp {
         background:
-            radial-gradient(circle at top left, rgba(56, 189, 248, 0.12), transparent 28%),
-            radial-gradient(circle at top right, rgba(99, 102, 241, 0.14), transparent 24%),
-            linear-gradient(180deg, #09111f 0%, #060c17 100%);
+            radial-gradient(circle at 8% 0%, rgba(35, 165, 139, 0.10), transparent 26%),
+            radial-gradient(circle at 96% 8%, rgba(233, 184, 106, 0.12), transparent 22%),
+            linear-gradient(180deg, #f8faf8 0%, var(--bg) 100%);
         color: var(--text);
     }
 
+    [data-testid="stAppViewContainer"],
+    [data-testid="stMain"],
+    [data-testid="stHeader"] {
+        background-color: transparent;
+        color: var(--text);
+        border-bottom: none;
+        box-shadow: none;
+    }
+
     .block-container {
-        max-width: 1260px;
-        padding-top: 1.3rem;
-        padding-bottom: 2rem;
+        max-width: 1320px;
+        padding-top: 2rem;
+        padding-bottom: 3rem;
     }
 
     .hero {
-        border: 1px solid var(--border);
+        position: relative;
+        overflow: hidden;
+        border: 1px solid rgba(255, 255, 255, 0.12);
         border-radius: 26px;
-        background: linear-gradient(135deg, rgba(15, 23, 42, 0.96), rgba(8, 15, 28, 0.92));
-        box-shadow: 0 24px 70px rgba(0, 0, 0, 0.3);
-        padding: 1.7rem 1.8rem;
+        background:
+            radial-gradient(circle at 88% 18%, rgba(84, 193, 159, 0.22), transparent 26%),
+            linear-gradient(120deg, #123f38 0%, #0e302d 58%, #194c41 100%);
+        box-shadow: 0 22px 55px rgba(20, 67, 55, 0.18);
+        padding: 2.1rem 2.2rem;
     }
 
     .hero h1 {
         margin: 0;
-        font-size: 2.15rem;
+        font-size: clamp(2rem, 4vw, 2.8rem);
         line-height: 1.08;
-        color: var(--text);
+        letter-spacing: -0.04em;
+        color: #f5fbf7;
     }
 
     .hero p {
-        margin: 0.65rem 0 0;
-        color: #b7c5d8;
+        margin: 0.7rem 0 0;
+        color: #c3d9d0;
         max-width: 780px;
         line-height: 1.6;
     }
 
+    .hero-kicker {
+        margin-bottom: 0.75rem;
+        color: #9de0c6;
+        font-size: 0.76rem;
+        font-weight: 800;
+        letter-spacing: 0.16em;
+        text-transform: uppercase;
+    }
+
+    .hero-tag {
+        display: inline-flex;
+        margin-top: 1.2rem;
+        padding: 0.42rem 0.75rem;
+        border: 1px solid rgba(190, 239, 218, 0.28);
+        border-radius: 999px;
+        background: rgba(190, 239, 218, 0.09);
+        color: #d6f3e5;
+        font-size: 0.82rem;
+        font-weight: 650;
+    }
 
     .panel {
         background: var(--panel);
         border: 1px solid var(--border);
-        border-radius: 22px;
-        padding: 1.1rem;
-        box-shadow: 0 16px 44px rgba(0, 0, 0, 0.22);
+        border-radius: 20px;
+        padding: 1.25rem;
+        box-shadow: 0 12px 32px rgba(25, 68, 54, 0.07);
     }
 
     .panel-strong {
         background: var(--panel-strong);
-        border: 1px solid rgba(148, 163, 184, 0.22);
-        border-radius: 22px;
-        padding: 1.1rem;
-        box-shadow: 0 20px 50px rgba(0, 0, 0, 0.24);
+        border: 1px solid var(--border);
+        border-radius: 20px;
+        padding: 1.25rem;
+        box-shadow: 0 14px 36px rgba(25, 68, 54, 0.08);
     }
 
     .section-title {
@@ -113,7 +163,7 @@ st.markdown(
         font-size: 1.02rem;
         font-weight: 700;
         color: var(--text);
-        letter-spacing: 0.2px;
+        letter-spacing: -0.01em;
     }
 
     .subtle {
@@ -124,17 +174,16 @@ st.markdown(
 
     .metric-card {
         padding: 1rem;
-        border-radius: 18px;
-        background: linear-gradient(180deg, rgba(15, 23, 42, 0.96), rgba(9, 16, 29, 0.96));
-        border: 1px solid rgba(148, 163, 184, 0.18);
-        box-shadow: inset 0 1px 0 rgba(255,255,255,0.03);
+        border-radius: 16px;
+        background: linear-gradient(145deg, #f7fbf8, #edf5f0);
+        border: 1px solid #dcebe2;
     }
 
     .metric-label {
         font-size: 0.82rem;
         color: var(--muted);
         margin-bottom: 0.3rem;
-        letter-spacing: 0.2px;
+        letter-spacing: 0.03em;
     }
 
     .metric-value {
@@ -142,11 +191,12 @@ st.markdown(
         font-weight: 800;
         line-height: 1;
         color: var(--text);
+        letter-spacing: -0.04em;
     }
 
     .metric-note {
         margin-top: 0.32rem;
-        color: #bfd0e8;
+        color: #6b8177;
         font-size: 0.82rem;
     }
 
@@ -158,21 +208,21 @@ st.markdown(
         border-radius: 999px;
         font-size: 0.84rem;
         font-weight: 700;
-        border: 1px solid rgba(56, 189, 248, 0.2);
-        background: rgba(56, 189, 248, 0.08);
-        color: #c8ebff;
+        border: 1px solid rgba(22, 124, 105, 0.2);
+        background: #eaf5ef;
+        color: #176650;
     }
 
     .summary-grid {
         display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
         gap: 0.8rem;
     }
 
     .summary-item {
-        border-radius: 16px;
-        background: rgba(15, 23, 42, 0.94);
-        border: 1px solid rgba(148, 163, 184, 0.16);
+        border-radius: 14px;
+        background: #f7faf8;
+        border: 1px solid #e3ece6;
         padding: 0.9rem 0.95rem;
     }
 
@@ -181,7 +231,7 @@ st.markdown(
         color: var(--muted);
         margin-bottom: 0.25rem;
         text-transform: uppercase;
-        letter-spacing: 0.6px;
+        letter-spacing: 0.08em;
     }
 
     .summary-value {
@@ -192,40 +242,92 @@ st.markdown(
     }
 
     .stButton > button {
-        background: linear-gradient(135deg, var(--accent), var(--accent-2));
-        color: white;
-        border: 0;
-        padding: 0.85rem 1.15rem;
-        border-radius: 14px;
+        min-height: 3.15rem;
+        background: linear-gradient(115deg, #155f50, #187b66) !important;
+        color: #ffffff !important;
+        border: 1px solid #155f50 !important;
+        padding: 0.85rem 1.2rem;
+        border-radius: 13px;
         font-weight: 700;
         width: 100%;
-        box-shadow: 0 14px 30px rgba(56, 189, 248, 0.22);
+        box-shadow: 0 10px 22px rgba(22, 124, 105, 0.2);
+        transition: transform 160ms ease, box-shadow 160ms ease, filter 160ms ease;
     }
 
-    .stButton > button:hover {
-        transform: translateY(-1px);
-        box-shadow: 0 18px 34px rgba(99, 102, 241, 0.28);
+    .stButton > button p {
+        color: #ffffff !important;
+        font-weight: 700;
     }
 
-    .stSelectbox div[data-baseweb="select"],
-    .stNumberInput input,
-    .stSlider [data-baseweb="slider"] {
-        background-color: rgba(15, 23, 42, 0.86) !important;
+    .stButton > button:hover,
+    [data-testid="stFormSubmitButton"] button:hover {
+        transform: translateY(-2px);
+        filter: brightness(1.05);
+        box-shadow: 0 14px 28px rgba(22, 124, 105, 0.25);
+        color: #ffffff !important;
     }
 
-    .stTextInput input,
+    .stSelectbox div[data-baseweb="select"] > div,
+    .stNumberInput input {
+        background-color: #ffffff !important;
+        border-color: #d6e4dc !important;
+        border-radius: 11px !important;
+        color: var(--text) !important;
+    }
+
+    .stSelectbox div[data-baseweb="select"] *,
     .stNumberInput input {
         color: var(--text) !important;
     }
 
-    .stMarkdown, .stCaption, .stRadio, .stSelectbox, .stSlider {
+    .stSelectbox div[data-baseweb="select"] > div:hover,
+    .stNumberInput input:hover {
+        border-color: #8ebba6 !important;
+    }
+
+    [data-baseweb="popover"],
+    [data-baseweb="menu"],
+    ul[role="listbox"],
+    li[role="option"] {
+        background-color: #ffffff !important;
+        color: var(--text) !important;
+    }
+
+    li[role="option"]:hover,
+    li[role="option"][aria-selected="true"] {
+        background-color: #eaf5ef !important;
+        color: #155f50 !important;
+    }
+
+    .stSlider [data-baseweb="slider"] div[role="slider"] {
+        background-color: #ffffff;
+        border: 2px solid var(--accent);
+        box-shadow: 0 1px 5px rgba(22, 124, 105, 0.2);
+    }
+
+    .stMarkdown, .stCaption, .stRadio, .stSelectbox, .stSlider, .stNumberInput {
         color: var(--text);
     }
 
+    [data-testid="stForm"] {
+        border-color: var(--border);
+        background-color: transparent;
+    }
+
+    [data-testid="stWidgetLabel"] p {
+        color: #294c41;
+        font-weight: 600;
+    }
+
+    div[data-testid="stAlert"] {
+        border-radius: 13px;
+        border: 1px solid #d7e9dd;
+    }
+
     div[data-testid="stDataFrame"] {
-        border-radius: 16px;
+        border-radius: 14px;
         overflow: hidden;
-        border: 1px solid rgba(148, 163, 184, 0.14);
+        border: 1px solid var(--border);
     }
 
     .stDataFrame, .stTable {
@@ -233,7 +335,23 @@ st.markdown(
     }
 
     hr {
-        border-color: rgba(148, 163, 184, 0.18);
+        border-color: var(--border);
+    }
+
+    @media (max-width: 700px) {
+        .block-container {
+            padding: 1rem 1rem 2rem;
+        }
+
+        .hero {
+            border-radius: 20px;
+            padding: 1.55rem 1.3rem;
+        }
+
+        .panel, .panel-strong {
+            border-radius: 16px;
+            padding: 1rem;
+        }
     }
     </style>
     """,
@@ -328,39 +446,114 @@ def render_summary_grid(items):
 
 
 def plot_probability_chart(burnout_prob: float):
-    healthy_prob = 1 - burnout_prob
-    fig, ax = plt.subplots(figsize=(4.8, 4.8), facecolor="none")
-    ax.set_facecolor("none")
-    colors = ["#14b8a6", "#38bdf8"]
-    ax.pie(
-        [burnout_prob, healthy_prob],
-        startangle=90,
-        counterclock=False,
-        colors=colors,
-        wedgeprops={"width": 0.28, "edgecolor": "#0b1220"},
+    chart_data = pd.DataFrame(
+        {
+            "category": ["Burnout risk", "Lower risk"],
+            "probability": [burnout_prob, 1 - burnout_prob],
+        }
     )
-    ax.text(0, 0.05, f"{burnout_prob * 100:.1f}%", ha="center", va="center", fontsize=24, fontweight="bold", color="#e5eefb")
-    ax.text(0, -0.2, "Burnout Probability", ha="center", va="center", fontsize=11, color="#9fb3cc")
-    ax.set_aspect("equal")
-    return fig
+    center_data = pd.DataFrame(
+        {
+            "x": [0, 0],
+            "y": [-0.06, 0.2],
+            "label": [f"{burnout_prob:.1%}", "burnout risk"],
+            "size": [27, 12],
+            "color": ["#17352f", "#657b73"],
+        }
+    )
+
+    ring = (
+        alt.Chart(chart_data)
+        .mark_arc(innerRadius=76, outerRadius=112, cornerRadius=5, padAngle=0.025)
+        .encode(
+            theta=alt.Theta("probability:Q", stack=True),
+            color=alt.Color(
+                "category:N",
+                scale=alt.Scale(
+                    domain=["Burnout risk", "Lower risk"],
+                    range=["#e6b35f", "#38a887"],
+                ),
+                legend=alt.Legend(
+                    title=None,
+                    orient="bottom",
+                    labelColor="#526b60",
+                    symbolType="circle",
+                ),
+            ),
+            order=alt.Order("category:N", sort="ascending"),
+            tooltip=[
+                alt.Tooltip("category:N", title="Outcome"),
+                alt.Tooltip("probability:Q", title="Probability", format=".1%"),
+            ],
+        )
+    )
+    center_labels = (
+        alt.Chart(center_data)
+        .mark_text(fontWeight="bold")
+        .encode(
+            x=alt.X("x:Q", axis=None, scale=alt.Scale(domain=[-1, 1])),
+            y=alt.Y("y:Q", axis=None, scale=alt.Scale(domain=[-1, 1])),
+            text="label:N",
+            size=alt.Size("size:Q", legend=None),
+            color=alt.Color("color:N", scale=None, legend=None),
+        )
+    )
+    return (
+        alt.layer(ring, center_labels)
+        .resolve_scale(x="independent", y="independent")
+        .properties(width=360, height=290)
+        .configure_view(stroke=None)
+    )
 
 
 def plot_feature_importance(_model, feature_names):
     if not hasattr(_model, "feature_importances_"):
         return None
-    importance = pd.Series(_model.feature_importances_, index=feature_names).sort_values(ascending=True)
-    top = importance.tail(6)
-    fig, ax = plt.subplots(figsize=(6.2, 3.8), facecolor="none")
-    ax.set_facecolor("none")
-    ax.barh(top.index, top.values, color="#38bdf8")
-    ax.set_xlim(0, max(top.values) * 1.2 if len(top.values) else 1)
-    ax.set_title("Top Feature Importance", color="#e5eefb", pad=12, fontsize=13, fontweight="bold")
-    ax.tick_params(colors="#c7d2e2")
-    for spine in ax.spines.values():
-        spine.set_color("#49617f")
-    ax.grid(axis="x", color="#314158", linestyle="--", alpha=0.5)
-    plt.tight_layout()
-    return fig
+    importance = pd.DataFrame(
+        {
+            "feature": feature_names,
+            "importance": _model.feature_importances_,
+        }
+    )
+    importance["label"] = importance["feature"].map(FEATURE_LABELS).fillna(
+        importance["feature"]
+    )
+    top = importance.nlargest(6, "importance").sort_values("importance")
+    max_importance = float(top["importance"].max())
+
+    return (
+        alt.Chart(top)
+        .mark_bar(color="#238a72", cornerRadiusEnd=5, size=18)
+        .encode(
+            x=alt.X(
+                "importance:Q",
+                title="Relative importance",
+                scale=alt.Scale(domain=[0, max_importance * 1.12], nice=False),
+                axis=alt.Axis(format=".0%", grid=True),
+            ),
+            y=alt.Y(
+                "label:N",
+                title=None,
+                sort=alt.SortField(field="importance", order="ascending"),
+                axis=alt.Axis(labelLimit=230, ticks=False, domain=False),
+            ),
+            tooltip=[
+                alt.Tooltip("label:N", title="Factor"),
+                alt.Tooltip("importance:Q", title="Relative importance", format=".1%"),
+            ],
+        )
+        .properties(height=230)
+        .configure_view(stroke=None)
+        .configure_axis(
+            labelColor="#526b60",
+            titleColor="#526b60",
+            gridColor="#e4ede7",
+            domainColor="#dce8e1",
+            tickColor="#dce8e1",
+            labelFontSize=12,
+            titleFontSize=12,
+        )
+    )
 
 
 try:
@@ -373,16 +566,10 @@ except Exception as error:
 st.markdown(
     """
     <div class="hero">
+        <div class="hero-kicker">Workplace wellbeing · model-assisted insight</div>
         <h1>Employee Burnout Dashboard</h1>
-    </div>
-    """,
-    unsafe_allow_html=True,
-)
-
-st.markdown(
-    """
-    <div style="margin-top:0.55rem; color:#94a3b8; font-size:0.94rem; line-height:1.6;">
-        Predict burnout probability from employee inputs with a clean, professional interface.
+        <p>Understand burnout risk earlier with a clear, supportive view of the factors that shape each prediction.</p>
+        <div class="hero-tag">A thoughtful starting point for healthier work</div>
     </div>
     """,
     unsafe_allow_html=True,
@@ -420,7 +607,12 @@ with st.form("burnout_form"):
             ["Other / Not listed", "Management", "Operations", "R&D / Science", "Sales"],
         )
 
-    submitted = st.form_submit_button("Predict Burnout")
+    submitted = st.form_submit_button(
+        "Predict burnout",
+        type="primary",
+        icon=":material/analytics:",
+        width="stretch",
+    )
     st.markdown("</div>", unsafe_allow_html=True)
 
 st.write("")
@@ -502,43 +694,34 @@ if submitted:
     with result_right:
         st.markdown("<div class=\"panel-strong\">", unsafe_allow_html=True)
         st.markdown('<div class="section-title">Burnout Probability</div>', unsafe_allow_html=True)
-        st.pyplot(plot_probability_chart(probability), clear_figure=True)
+        st.altair_chart(
+            plot_probability_chart(probability),
+            width="stretch",
+            theme=None,
+        )
         st.markdown("</div>", unsafe_allow_html=True)
 
 else:
-    main_left, main_right = st.columns([1.05, 0.95], gap="large")
-
-    with main_left:
-        st.markdown(
-            """
-            <div class="panel-strong">
-                <div class="section-title">Prediction Workspace</div>
-                <p class="subtle" style="margin:0;">
-                    Fill in the employee details above and click Predict Burnout to see a professional summary, probability result, and model insight.
-                </p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
-
-    with main_right:
-        st.markdown(
-            """
-            <div class="panel-strong">
-                <div class="section-title">Model Summary</div>
-                <p class="subtle" style="margin:0;">
-                    The app uses the saved classifier in the model folder and displays burnout probability instead of a simple yes/no result.
-                </p>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+    st.markdown(
+        """
+        <div class="panel-strong">
+            <div class="section-title">Ready to check burnout risk?</div>
+            <p class="subtle" style="margin:0;">
+                Complete the employee details above, then select <strong>Predict burnout</strong> to view the result and supporting insights.
+            </p>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
 st.write("")
 
 importance_fig = plot_feature_importance(model, feature_names)
 if importance_fig is not None:
     st.markdown("<div class=\"panel-strong\">", unsafe_allow_html=True)
-    st.markdown('<div class="section-title">Model Insight</div>', unsafe_allow_html=True)
-    st.pyplot(importance_fig, clear_figure=True)
+    st.markdown('<div class="section-title">What influenced the model</div>', unsafe_allow_html=True)
+    st.altair_chart(importance_fig, width="stretch", theme=None)
+    st.caption(
+        "These values show relative importance across the model, not causes or a personal explanation for an individual prediction."
+    )
     st.markdown("</div>", unsafe_allow_html=True)
