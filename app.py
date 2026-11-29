@@ -2,7 +2,9 @@ from pathlib import Path
 
 import altair as alt
 import joblib
+import numpy as np
 import pandas as pd
+import shap
 import streamlit as st
 
 
@@ -241,6 +243,60 @@ st.markdown(
         line-height: 1.4;
     }
 
+    .st-key-probability_view [role="radiogroup"],
+    .st-key-shap_factors_view [role="radiogroup"],
+    .st-key-feature_importance_view [role="radiogroup"] {
+        gap: 0.2rem;
+        padding: 0.22rem;
+        border: 1px solid #d6e8de;
+        border-radius: 12px;
+        background: #edf5f0;
+    }
+
+    .st-key-probability_view [data-variant="segmented_control"],
+    .st-key-shap_factors_view [data-variant="segmented_control"],
+    .st-key-feature_importance_view [data-variant="segmented_control"] {
+        min-height: 2.2rem;
+        padding: 0.35rem 0.85rem;
+        border: 1px solid transparent !important;
+        border-radius: 9px !important;
+        background: transparent !important;
+        box-shadow: none !important;
+        color: #45685c !important;
+        font-weight: 650;
+        transition: background-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+    }
+
+    .st-key-probability_view [data-variant="segmented_control"] p,
+    .st-key-shap_factors_view [data-variant="segmented_control"] p,
+    .st-key-feature_importance_view [data-variant="segmented_control"] p {
+        color: inherit !important;
+        font-weight: 650;
+    }
+
+    .st-key-probability_view [data-variant="segmented_control"][data-selected="true"],
+    .st-key-shap_factors_view [data-variant="segmented_control"][data-selected="true"],
+    .st-key-feature_importance_view [data-variant="segmented_control"][data-selected="true"] {
+        border-color: #155f50 !important;
+        background: linear-gradient(115deg, #155f50, #187b66) !important;
+        box-shadow: 0 2px 6px rgba(21, 95, 80, 0.2) !important;
+        color: #ffffff !important;
+    }
+
+    .st-key-probability_view [data-variant="segmented_control"]:not([data-selected="true"]):hover,
+    .st-key-shap_factors_view [data-variant="segmented_control"]:not([data-selected="true"]):hover,
+    .st-key-feature_importance_view [data-variant="segmented_control"]:not([data-selected="true"]):hover {
+        background: #dcece3 !important;
+        color: #155f50 !important;
+    }
+
+    .st-key-probability_view [data-variant="segmented_control"]:focus-visible,
+    .st-key-shap_factors_view [data-variant="segmented_control"]:focus-visible,
+    .st-key-feature_importance_view [data-variant="segmented_control"]:focus-visible {
+        outline: 3px solid rgba(35, 165, 139, 0.35);
+        outline-offset: 2px;
+    }
+
     .stButton > button {
         min-height: 3.15rem;
         background: linear-gradient(115deg, #155f50, #187b66) !important;
@@ -371,6 +427,12 @@ def load_model_bundle():
     return model, list(features)
 
 
+@st.cache_resource
+def load_shap_explainer():
+    model, _ = load_model_bundle()
+    return shap.TreeExplainer(model)
+
+
 def make_input_row(
     age: int,
     distance_from_home: int,
@@ -454,11 +516,16 @@ def plot_probability_chart(burnout_prob: float):
     )
     center_data = pd.DataFrame(
         {
-            "x": [0, 0],
-            "y": [-0.06, 0.2],
-            "label": [f"{burnout_prob:.1%}", "burnout risk"],
-            "size": [27, 12],
-            "color": ["#17352f", "#657b73"],
+            "x": [0],
+            "y": [-0.06],
+            "label": [f"{burnout_prob:.1%}"],
+        }
+    )
+    center_caption_data = pd.DataFrame(
+        {
+            "x": [0],
+            "y": [0.2],
+            "label": ["burnout risk"],
         }
     )
 
@@ -487,23 +554,35 @@ def plot_probability_chart(burnout_prob: float):
             ],
         )
     )
-    center_labels = (
+    center_value = (
         alt.Chart(center_data)
-        .mark_text(fontWeight="bold")
+        .mark_text(fontWeight="bold", fontSize=27, color="#17352f")
         .encode(
             x=alt.X("x:Q", axis=None, scale=alt.Scale(domain=[-1, 1])),
             y=alt.Y("y:Q", axis=None, scale=alt.Scale(domain=[-1, 1])),
             text="label:N",
-            size=alt.Size("size:Q", legend=None),
-            color=alt.Color("color:N", scale=None, legend=None),
         )
     )
-    return (
-        alt.layer(ring, center_labels)
+    center_caption = (
+        alt.Chart(center_caption_data)
+        .mark_text(fontSize=12, color="#657b73")
+        .encode(
+            x=alt.X("x:Q", axis=None, scale=alt.Scale(domain=[-1, 1])),
+            y=alt.Y("y:Q", axis=None, scale=alt.Scale(domain=[-1, 1])),
+            text="label:N",
+        )
+    )
+    chart = (
+        alt.layer(ring, center_value, center_caption)
         .resolve_scale(x="independent", y="independent")
         .properties(width=360, height=290)
+        .configure(background="#ffffff")
         .configure_view(stroke=None)
     )
+    table_data = chart_data.rename(
+        columns={"category": "Outcome", "probability": "Probability"}
+    )
+    return chart, table_data
 
 
 def plot_feature_importance(_model, feature_names):
@@ -521,7 +600,7 @@ def plot_feature_importance(_model, feature_names):
     top = importance.nlargest(6, "importance").sort_values("importance")
     max_importance = float(top["importance"].max())
 
-    return (
+    chart = (
         alt.Chart(top)
         .mark_bar(color="#238a72", cornerRadiusEnd=5, size=18)
         .encode(
@@ -543,6 +622,7 @@ def plot_feature_importance(_model, feature_names):
             ],
         )
         .properties(height=230)
+        .configure(background="#ffffff")
         .configure_view(stroke=None)
         .configure_axis(
             labelColor="#526b60",
@@ -554,6 +634,134 @@ def plot_feature_importance(_model, feature_names):
             titleFontSize=12,
         )
     )
+    table_data = top[["label", "importance"]].rename(
+        columns={"label": "Factor", "importance": "Relative importance"}
+    )
+    return chart, table_data
+
+
+def format_feature_value(feature, value):
+    value = int(value)
+    if feature == "Age":
+        return f"{value} years"
+    if feature == "DistanceFromHome":
+        return f"{value} km"
+    if feature in {
+        "EnvironmentSatisfaction",
+        "JobInvolvement",
+        "JobSatisfaction",
+        "WorkLifeBalance",
+    }:
+        return humanize_scale(value)
+    if feature == "OverTime" or feature.startswith(("BusinessTravel_", "JobRole_")):
+        return "Yes" if value else "No"
+    return str(value)
+
+
+def plot_shap_explanation(feature_names, input_row, shap_values):
+    contributions = pd.DataFrame(
+        {
+            "feature": feature_names,
+            "contribution": shap_values,
+            "input_value": [
+                format_feature_value(feature, input_row.iloc[0][feature])
+                for feature in feature_names
+            ],
+        }
+    )
+    contributions["label"] = contributions["feature"].map(FEATURE_LABELS).fillna(
+        contributions["feature"]
+    )
+    contributions["direction"] = contributions["contribution"].apply(
+        lambda value: "Raises predicted risk" if value > 0 else "Lowers predicted risk"
+    )
+    top = contributions.loc[
+        contributions["contribution"].abs().nlargest(8).index
+    ].sort_values("contribution")
+    limit = float(top["contribution"].abs().max())
+    limit = limit * 1.15 if limit > 0 else 0.01
+
+    bars = (
+        alt.Chart(top)
+        .mark_bar(cornerRadius=4, size=20)
+        .encode(
+            x=alt.X(
+                "contribution:Q",
+                title="Change in burnout probability",
+                scale=alt.Scale(domain=[-limit, limit], nice=False),
+                axis=alt.Axis(format="+.0%"),
+            ),
+            y=alt.Y(
+                "label:N",
+                title=None,
+                sort=alt.SortField(field="contribution", order="ascending"),
+                axis=alt.Axis(labelLimit=250, ticks=False, domain=False),
+            ),
+            color=alt.Color(
+                "direction:N",
+                scale=alt.Scale(
+                    domain=["Raises predicted risk", "Lowers predicted risk"],
+                    range=["#c96b4b", "#238a72"],
+                ),
+                legend=alt.Legend(title=None, orient="top"),
+            ),
+            tooltip=[
+                alt.Tooltip("label:N", title="Factor"),
+                alt.Tooltip("input_value:N", title="Input value"),
+                alt.Tooltip("direction:N", title="Effect"),
+                alt.Tooltip("contribution:Q", title="Contribution", format="+.2%"),
+            ],
+        )
+    )
+    baseline = (
+        alt.Chart(pd.DataFrame({"contribution": [0]}))
+        .mark_rule(color="#879b91", strokeDash=[4, 3])
+        .encode(x="contribution:Q")
+    )
+    chart = (
+        alt.layer(bars, baseline)
+        .properties(height=max(230, len(top) * 34))
+        .configure(background="#ffffff")
+        .configure_view(stroke=None)
+        .configure_axis(
+            labelColor="#526b60",
+            titleColor="#526b60",
+            gridColor="#e4ede7",
+            domainColor="#dce8e1",
+            tickColor="#dce8e1",
+            labelFontSize=12,
+            titleFontSize=12,
+        )
+        .configure_legend(labelColor="#526b60", labelFontSize=12)
+    )
+    table_data = top[["label", "input_value", "direction", "contribution"]].rename(
+        columns={
+            "label": "Factor",
+            "input_value": "Input value",
+            "direction": "Effect",
+            "contribution": "Contribution",
+        }
+    )
+    return chart, table_data
+
+
+def render_chart_or_table(chart, table_data, key, column_config=None):
+    display_mode = st.segmented_control(
+        "View as",
+        options=["Chart", "Table"],
+        default="Chart",
+        key=key,
+        label_visibility="collapsed",
+    )
+    if display_mode == "Table":
+        st.dataframe(
+            table_data,
+            column_config=column_config,
+            hide_index=True,
+            width="stretch",
+        )
+    else:
+        st.altair_chart(chart, width="stretch", theme=None)
 
 
 try:
@@ -615,32 +823,27 @@ with st.form("burnout_form"):
     )
     st.markdown("</div>", unsafe_allow_html=True)
 
+if submitted:
+    st.session_state["prediction_values"] = {
+        "age": age,
+        "distance_from_home": distance_from_home,
+        "environment_satisfaction": environment_satisfaction,
+        "job_involvement": job_involvement,
+        "job_satisfaction": job_satisfaction,
+        "overtime": overtime,
+        "work_life_balance": work_life_balance,
+        "business_travel": business_travel,
+        "job_role": job_role,
+    }
+
+prediction_values = st.session_state.get("prediction_values")
+has_prediction = prediction_values is not None
+
 st.write("")
 
-if submitted:
-    input_df = make_input_row(
-        age=age,
-        distance_from_home=distance_from_home,
-        environment_satisfaction=environment_satisfaction,
-        job_involvement=job_involvement,
-        job_satisfaction=job_satisfaction,
-        overtime=overtime,
-        work_life_balance=work_life_balance,
-        business_travel=business_travel,
-        job_role=job_role,
-    )
-
-    summary_items = build_summary_items(
-        age,
-        distance_from_home,
-        environment_satisfaction,
-        job_involvement,
-        job_satisfaction,
-        overtime,
-        work_life_balance,
-        business_travel,
-        job_role,
-    )
+if has_prediction:
+    input_df = make_input_row(**prediction_values)
+    summary_items = build_summary_items(**prediction_values)
 
     probability = float(model.predict_proba(input_df)[0][1])
     risk_level = "High" if probability >= 0.7 else "Medium" if probability >= 0.4 else "Low"
@@ -694,10 +897,14 @@ if submitted:
     with result_right:
         st.markdown("<div class=\"panel-strong\">", unsafe_allow_html=True)
         st.markdown('<div class="section-title">Burnout Probability</div>', unsafe_allow_html=True)
-        st.altair_chart(
-            plot_probability_chart(probability),
-            width="stretch",
-            theme=None,
+        probability_chart, probability_table = plot_probability_chart(probability)
+        render_chart_or_table(
+            probability_chart,
+            probability_table,
+            key="probability_view",
+            column_config={
+                "Probability": st.column_config.NumberColumn(format="percent")
+            },
         )
         st.markdown("</div>", unsafe_allow_html=True)
 
@@ -716,12 +923,66 @@ else:
 
 st.write("")
 
-importance_fig = plot_feature_importance(model, feature_names)
-if importance_fig is not None:
+if has_prediction:
+    explanation = load_shap_explainer()(input_df)
+    class_index = list(model.classes_).index(1)
+    if explanation.values.ndim != 3:
+        raise ValueError(
+            f"Expected SHAP values with a class dimension, got {explanation.values.shape}."
+        )
+
+    shap_values = explanation.values[0, :, class_index]
+    baseline_probability = float(explanation.base_values[0, class_index])
+    explained_probability = baseline_probability + float(shap_values.sum())
+    if not np.isclose(explained_probability, probability, atol=1e-5):
+        raise ValueError(
+            "The SHAP explanation does not reconcile with the model's predicted probability."
+        )
+
     st.markdown("<div class=\"panel-strong\">", unsafe_allow_html=True)
-    st.markdown('<div class="section-title">What influenced the model</div>', unsafe_allow_html=True)
-    st.altair_chart(importance_fig, width="stretch", theme=None)
+    st.markdown(
+        '<div class="section-title">Factors influencing this prediction</div>',
+        unsafe_allow_html=True,
+    )
     st.caption(
-        "These values show relative importance across the model, not causes or a personal explanation for an individual prediction."
+        f"Model baseline: {baseline_probability:.1%} · This prediction: {probability:.1%}. "
+        "Positive contributions raise the estimate; negative contributions lower it."
+    )
+    shap_chart, shap_table = plot_shap_explanation(
+        feature_names, input_df, shap_values
+    )
+    render_chart_or_table(
+        shap_chart,
+        shap_table,
+        key="shap_factors_view",
+        column_config={
+            "Contribution": st.column_config.NumberColumn(format="percent")
+        },
+    )
+    st.caption(
+        "Showing the strongest factors for this input. SHAP explains model behavior; it does not establish cause."
     )
     st.markdown("</div>", unsafe_allow_html=True)
+else:
+    importance_chart_data = plot_feature_importance(model, feature_names)
+    if importance_chart_data is not None:
+        importance_chart, importance_table = importance_chart_data
+        st.markdown("<div class=\"panel-strong\">", unsafe_allow_html=True)
+        st.markdown(
+            '<div class="section-title">What the model considers</div>',
+            unsafe_allow_html=True,
+        )
+        render_chart_or_table(
+            importance_chart,
+            importance_table,
+            key="feature_importance_view",
+            column_config={
+                "Relative importance": st.column_config.NumberColumn(
+                    format="percent"
+                )
+            },
+        )
+        st.caption(
+            "These values show relative importance across the model, not causes or a personal explanation for an individual prediction."
+        )
+        st.markdown("</div>", unsafe_allow_html=True)
