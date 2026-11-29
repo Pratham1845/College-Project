@@ -1,0 +1,4 @@
+employee_id,employee_name,department,designation,email,date_added
+DEMO-001,Demo Employee A,Engineering,Software Associate,demo.a@example.com,2026-11-29 14:28
+DEMO-002,Demo Employee B,Human Resources,HR Executive,demo.b@example.com,2026-11-29 14:28
+DEMO-003,Demo Employee C,Operations,Operations Analyst,demo.c@example.com,2026-11-29 14:28
